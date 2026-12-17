@@ -1,0 +1,47 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: expim
+      POSTGRES_USER: expim
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-expim_local}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U expim -d expim"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+  backend:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      LMSTUDIO_PORT: ${LMSTUDIO_PORT:-1234}
+      OLLAMA_PORT: ${OLLAMA_PORT:-11434}
+      EXPIM_SETTINGS_DIR: /var/lib/expim
+      DATABASE_URL: postgresql+psycopg://expim:${POSTGRES_PASSWORD:-expim_local}@db/expim
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+    volumes:
+      - settings:/var/lib/expim
+    ports: ['127.0.0.1:8000:8000']
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')"]
+      interval: 5s
+      retries: 15
+  frontend:
+    build: ./frontend
+    environment:
+      API_TARGET: http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports: ["127.0.0.1:5173:5173"]
+volumes:
+  pgdata:
+  settings:
+
+

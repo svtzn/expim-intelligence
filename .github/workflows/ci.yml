@@ -1,0 +1,22 @@
+name: EXPIM
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --wait
+      - run: docker compose exec -T frontend node --test tests/markdown.test.mjs
+      - run: docker compose exec -T backend ruff check app tests
+      - run: docker compose exec -T backend python -m pytest -q
+      - run: docker compose exec -T -e EXPIM_TEST_POSTGRES=1 backend python -m pytest -q
+      - run: docker compose exec -T backend alembic check
+      - name: Verify the PostgreSQL report through the UI proxy
+        run: |
+          curl -fsS --retry 8 --retry-connrefused http://127.0.0.1:5173/api/v1/analytics/overview | python -c "import json,sys; s=json.load(sys.stdin)['summary']; assert s['profit']=='1610.00' and s['stock_qty']==4"
+      - if: always()
+        run: docker compose down
+
+
